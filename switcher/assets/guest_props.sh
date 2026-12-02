@@ -390,6 +390,16 @@ add)
             echo "guest_props: $PT=$PTV for this ColorOS session (a newly lit panel starts at the top of the allowed refresh range)"
         fi
     fi
+    # Hardware Composer (HWC) must be on for SurfaceFlinger to use overlay
+    # layers instead of GPU composition. At 1440x3120 @ 120 Hz the GPU cannot
+    # keep up: 20 FPS, 89% janky frames, and overlays (UDFPS, lock screen,
+    # anything that needs a composition layer) simply do not draw.
+    # debug.sf.hw=0 (the default when nothing sets it) disables HWC and forces
+    # every frame through OpenGL ES. ONEOS_GUEST_SF_HWC=0 leaves it as-is.
+    if [ "${ONEOS_GUEST_SF_HWC:-1}" = 1 ]; then
+        h=$(getprop debug.sf.hw)
+        case "$h" in 1) ;; *) echo "debug.sf.hw=1" >> "$NEW" && "$RP" -n debug.sf.hw 1 2>/dev/null && echo "guest_props: debug.sf.hw=1 (HWC composition on; was $h)" ;; esac
+    fi
     # One UI's color mode (oneos_switch.sh, host_color_mode), read by the
     # guest's SurfaceFlinger at start: it no longer moves the panels between
     # SRGB and DISPLAY_P3 with what is on screen (Pixel, session 9455098f: a
