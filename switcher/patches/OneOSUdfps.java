@@ -33,6 +33,7 @@ public final class OneOSUdfps {
     public static int sensorTypeForUi() {
         try {
             if (!new File("/data/system/oneos_fp_ultrasonic").isFile()) return -1;
+            if (!new File("/data/system/oneos_udfps").isFile()) return -1;
             return TYPE_UDFPS_OPTICAL;
         } catch (Throwable t) {
             return -1;

@@ -256,14 +256,23 @@
 
     move-result v1
 
-    if-nez v1, :cond_0
+    if-eqz v1, :goto_0
 
-    return v0
+    new-instance v1, Ljava/io/File;
 
-    .line 35
-    :cond_0
+    const-string v2, "/data/system/oneos_udfps"
+
+    invoke-direct {v1, v2}, Ljava/io/File;-><init>(Ljava/lang/String;)V
+
+    invoke-virtual {v1}, Ljava/io/File;->isFile()Z
+
+    move-result v1
+
+    if-eqz v1, :goto_0
+
     const/4 v0, 0x3
 
+    :goto_0
     :try_end_0
     .catchall {:try_start_0 .. :try_end_0} :catchall_0
 
