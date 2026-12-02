@@ -11,8 +11,17 @@ JAR="$1"; PATCHER="$2"; OUT="$3"
 [ -f "$JAR" ] && [ -f "$PATCHER" ] && [ -n "$OUT" ] || { echo "usage: $0 <built jar> <patcher.py> <out jar>" >&2; exit 2; }
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 APKTOOL=${APKTOOL:-$(ls "$ROOT"/mysticgsi/tools/apktool/*.jar 2>/dev/null | head -1)}
-if [ -z "$APKTOOL" ]; then
-    APKTOOL=apktool
+case "$APKTOOL" in
+    *.jar) ;;
+    *)
+        for cand in /opt/homebrew/Cellar/apktool/*/libexec/apktool_*.jar; do
+            [ -f "$cand" ] && APKTOOL=$cand && break
+        done
+        ;;
+esac
+if [ -z "$APKTOOL" ] || ! case "$APKTOOL" in *.jar) true ;; *) false ;; esac; then
+    echo "Set APKTOOL to an apktool .jar (Homebrew: .../libexec/apktool_*.jar)" >&2
+    exit 1
 fi
 JAR=$(cd "$(dirname "$JAR")" && pwd)/$(basename "$JAR")
 PATCHER=$(cd "$(dirname "$PATCHER")" && pwd)/$(basename "$PATCHER")

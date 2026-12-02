@@ -355,7 +355,7 @@ KEY_DIRS="$KEY_DIRS $(python3 -I "$ROOT/switcher/patches/guest_no_biometric_clea
 # 0.5.00: with One UI's FRP active a guest PDB write fails as an I/O error instead of
 # killing system_server's main thread (A34 ColorOS 17, 0514e9ea; guest_pdb_frp_writes_fail.py).
 # A synthetic password Keystore refuses does not stop the guest (S26 Ultra LineageOS b5edb256; guest_sp_migration_tolerant.py).
-for g in guest_no_gatekeeper guest_pdb_readonly guest_pdb_frp_writes_fail guest_sp_migration_tolerant guest_pdb_init_survives guest_no_apex_installs guest_app_id_offset guest_ksu_manager_appid guest_no_new_users; do
+for g in guest_no_gatekeeper guest_pdb_readonly guest_pdb_frp_writes_fail guest_sp_migration_tolerant guest_pdb_init_survives guest_no_frp_policy guest_no_apex_installs guest_app_id_offset guest_ksu_manager_appid guest_no_new_users; do
     NEW=$(python3 -I "$ROOT/switcher/patches/$g.py" "$WORK/services")
     KEY_DIRS="$KEY_DIRS $NEW"
 done
@@ -374,6 +374,7 @@ KEY_DIRS="$KEY_DIRS $(python3 -I "$ROOT/switcher/patches/guest_local_lock_hat.py
 KEY_DIRS="$KEY_DIRS $(python3 -I "$ROOT/switcher/patches/guest_no_biometric_remove.py" "$WORK/services")"
 KEY_DIRS="$KEY_DIRS $(python3 -I "$ROOT/switcher/patches/guest_force_aidl_fingerprint.py" "$WORK/services")"
 KEY_DIRS="$KEY_DIRS $(python3 -I "$ROOT/switcher/patches/guest_udfps_location.py" "$WORK/services")"
+KEY_DIRS="$KEY_DIRS $(python3 -I "$ROOT/switcher/patches/guest_udfps_optical_ui.py" "$WORK/services")"
 KEY_DIRS="$KEY_DIRS $(python3 -I "$ROOT/switcher/patches/guest_seh_touch.py" "$WORK/services")"
 KEY_DIRS="$KEY_DIRS $(python3 -I "$ROOT/switcher/patches/guest_fp_touchwatch.py" "$WORK/services")"
 # The guest's own idmap2d instead of One UI's (patches/guest_own_idmap.py).

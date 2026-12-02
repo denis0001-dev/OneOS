@@ -58,7 +58,7 @@ The guest starts without a lock the next time.
 | Nothing OS | `nothing-f8u`, nothing r33 | 0.4.95 |
 | OriginOS | `originos`, originos_cn r18 | 0.4.95 |
 | Infinity-X | `infinityx` | after 0.4.96 (`2edec71`) |
-| Pixel 9 Pro XL (komodo) | `pixel9-sultra` | 0.5.34 guest lock; host fingerprint unlock with the biometric patch chain (`guest_force_aidl_fingerprint.py` et al., 2026-11-22) |
+| Pixel 9 Pro XL (komodo) | `pixel9-sultra` | 0.5.34 guest lock; host fingerprint unlock with the biometric patch chain (`guest_force_aidl_fingerprint.py` et al., 2026-11-22). In-display **glyph** uses `guest_udfps_location.py` + `oneos_udfps` / `oneos_udfps_phys`: sysfs geometry is in the panel's physical pixels, then scaled to One UI's width **and height** (`host_display`) and again after boot to guest `wm size` (UI activator). `Sensor.getSensorProperties()` re-applies those locations when SystemUI reads cached props (blank first lock, clipped overlay when coords were wrong). Optional `guest_udfps_optical_ui.py` on ultrasonic hosts. |
 
 The 0.4.95 sets were made with `scripts/patch-built-jar.sh` from the jars of the revision before
 (only `services_patched.jar` and the hash list differ) and had not run on a phone when they were

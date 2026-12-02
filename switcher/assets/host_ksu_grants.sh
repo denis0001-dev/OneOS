@@ -1,6 +1,6 @@
 #!/system/bin/sh
 # One UI: KernelSU manager, OneOS, shell and Termux get full root on the host.
-# Run before guest_runtime baseline (allowlist freeze) and after return restore.
+# Run at switch preflight (after restore-host-grants) and after every return.
 set -eu
 S=${STAGE:-/data/local/tmp/oneos}
 [ "$(id -u)" = 0 ] || exit 0

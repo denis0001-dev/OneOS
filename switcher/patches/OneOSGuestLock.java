@@ -144,6 +144,26 @@ public final class OneOSGuestLock {
     }
 
     /**
+     * Whether BiometricPrompt may offer device credential for this user: true when the guest's
+     * own lock record exists. Verification stays in LockSettingsService (no gatekeeper token).
+     */
+    public static boolean deviceCredentialAvailable(int userId) {
+        if (userId != 0) {
+            return false;
+        }
+        try {
+            if (!sLoaded) {
+                synchronized (OneOSGuestLock.class) {
+                    loadRecord();
+                }
+            }
+            return sType != TYPE_NONE;
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    /**
      * The gatekeeper-password handle the guest lock answers a matched credential with. A value no
      * temporary gatekeeper password of the phone can have: the guest never stores one.
      */

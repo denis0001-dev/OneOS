@@ -3630,17 +3630,46 @@ if [ "${ONEOS_GUEST_BIOMETRICS:-1}" = 1 ] && grep -q '^# biometric-remove guard'
             x = int(w / 2 + p[2] * ppm + 0.5); y = int(h - (p[1] + p[4] / 2) * ppm + 0.5); r = int(p[5] / 2 * ppm + 0.5);
             if (p[1] > 0 && y > 0 && y < h && x > 0 && x < w && r > 10) print x, y, r }')
         if [ -n "$UXYR" ]; then
+            PHYSW=${UWH% *}
+            PHYH=${UWH#* }
+            GRW=$(sed -n 's/^density=[0-9]* width=\([0-9]*\) .*/\1/p' "$STAGE/host_display" 2>/dev/null)
+            GRH=$(sed -n 's/^density=[0-9]* width=[0-9]* height=\([0-9]*\) .*/\1/p' "$STAGE/host_display" 2>/dev/null)
+            echo "$UXYR" > "$STAGE/data/system/oneos_udfps_phys"
+            chown 1000:1000 "$STAGE/data/system/oneos_udfps_phys" 2>/dev/null
+            chmod 644 "$STAGE/data/system/oneos_udfps_phys" 2>/dev/null
+            SUXYR=$(echo "$UXYR $GRW $GRH $PHYSW $PHYH" | awk '{ x = $1; y = $2; r = $3; gw = $4 + 0; gh = $5 + 0; pw = $6 + 0; ph = $7 + 0;
+                if (gw > 0 && pw > 0 && gw != pw) kx = gw / pw; else kx = 1
+                if (gh > 0 && ph > 0 && gh != ph) ky = gh / ph; else ky = 1
+                if (kx != 1 || ky != 1)
+                    printf "%d %d %d", int(x * kx + 0.5), int(y * ky + 0.5), int(r * (kx + ky) / 2 + 0.5)
+                else print x, y, r }')
+            [ -n "$SUXYR" ] && UXYR=$SUXYR
             echo "$UXYR" > "$UFILE" && chown 1000:1000 "$UFILE" && chmod 644 "$UFILE" &&
                 $BB chcon u:object_r:system_data_file:s0 "$UFILE" 2>/dev/null
-            echo "Guest biometrics: in-display sensor at $UXYR (x y radius px; from '$UPOS' and $UGEO)"
+            if [ -n "$GRW" ] && [ -n "$PHYSW" ] && { [ "$GRW" != "$PHYSW" ] || { [ -n "$GRH" ] && [ -n "$PHYH" ] && [ "$GRH" != "$PHYH" ]; }; }; then
+                echo "Guest biometrics: in-display sensor at $UXYR (x y radius px; scaled ${PHYSW}x${PHYH} panel to ${GRW}x${GRH:-?}; from '$UPOS' and $UGEO)"
+            else
+                echo "Guest biometrics: in-display sensor at $UXYR (x y radius px; from '$UPOS' and $UGEO)"
+            fi
         fi
     fi
+    UTYPE=$STAGE/data/system/oneos_fp_ultrasonic
+    rm -f "$UTYPE"
+    FF=/system/etc/floating_feature.xml
+    fpf=$(sed -n 's/.*<SEC_FLOATING_FEATURE_BIOAUTH_CONFIG_FINGERPRINT_FEATURES>\([^<]*\)<.*/\1/p' "$FF" 2>/dev/null | head -n 1)
+    case "$fpf" in *ultrasonic*)
+        if [ -f "$UFILE" ]; then
+            : > "$UTYPE" && chown 1000:1000 "$UTYPE" && chmod 644 "$UTYPE" &&
+                $BB chcon u:object_r:system_data_file:s0 "$UTYPE" 2>/dev/null
+            echo "Guest biometrics: host ultrasonic UDFPS — guest SystemUI uses the optical lock-screen glyph"
+        fi
+        ;;
+    esac
     # An optical sensor with the panel's local HBM (One UI's floating features, as its fingerprint service reads
     # them): OneOSSehTouch (patches/guest_seh_touch.py) lights the spot and tells Samsung's HAL of each touch, as One
     # UI does; without both every capture failed (A36). The marker is what it looks for.
     LFILE=$STAGE/data/system/oneos_fp_lhbm
     rm -f "$LFILE"
-    FF=/system/etc/floating_feature.xml
     if grep -q '<SEC_FLOATING_FEATURE_LCD_CONFIG_LOCAL_HBM>1</SEC_FLOATING_FEATURE_LCD_CONFIG_LOCAL_HBM>' "$FF" 2>/dev/null &&
        grep -q '<SEC_FLOATING_FEATURE_BIOAUTH_CONFIG_FINGERPRINT_FEATURES>[^<]*optical' "$FF" 2>/dev/null &&
        [ -e /sys/class/lcd/panel/local_hbm ]; then
@@ -5543,7 +5572,7 @@ case "$1" in
         setprop oneos.guest.powerctl "ksud:soft-reboot"
         echo "OneOS: soft reboot of this system requested"
         exit 0 ;;
-    post-fs-data|services|boot-completed|late-load|unload|uninstall|install|insmod|boot-patch|boot-patch-v2|boot-restore)
+    post-fs-data|services|boot-completed|late-load|insmod|boot-patch|boot-patch-v2|boot-restore)
         echo "OneOS: 'ksud $1' acts on One UI's boot; not run inside this system" >&2
         exit 1 ;;
     debug)
@@ -5558,10 +5587,16 @@ case "$1" in
             set -- debug su "$@"
         fi ;;
 esac
-exec /data/oneos_ksu/ksud.real "$@"
+for _k in /data/oneos_ksu/ksud.guest /data/local/tmp/oneos/data/oneos_ksu/ksud.guest; do
+    if [ -x "$_k" ] && [ -s "$_k" ]; then exec "$_k" "$@"; fi
+done
+echo "OneOS: ksud.guest missing in this system" >&2
+exit 127
 KSUDWRAP
     chmod 755 "$KW/ksud"
-    : > "$KW/ksud.real" 2>/dev/null
+    rm -f "$KW/ksud.real"
+    mkdir -p "$ROOTFS/data/oneos_ksu"
+    cp -f "$KW/ksud" "$ROOTFS/data/oneos_ksu/ksud" 2>/dev/null
     # ksud's module commands (list, install, uninstall, enable, disable, action)
     # first enter the mount namespace of pid 1, as format!("/proc/{}/ns/mnt", 1):
     # from a guest that is One UI's init, whatever namespace they were run in. In
@@ -5596,7 +5631,8 @@ KSUDWRAP
         for e in $(ls -A /data/adb 2>/dev/null); do
             case "$e" in modules|modules_update) continue ;; esac
             if [ "$e" = ksud ]; then
-                : > "$GA/ksud" && $BB mount --bind "$KW/ksud" "$GA/ksud" && $BB mount --make-private "$GA/ksud" || ok=0
+                cp -f "$KW/ksud" "$GA/ksud" && chmod 755 "$GA/ksud" &&
+                    $BB mount --make-private "$GA/ksud" || ok=0
             elif [ -L "/data/adb/$e" ]; then
                 $BB cp -P "/data/adb/$e" "$GA/$e" 2>/dev/null
             elif [ -d "/data/adb/$e" ]; then
@@ -5610,8 +5646,14 @@ KSUDWRAP
         for d in modules modules_update; do
             mkdir "$GA/$d" && $BB mount --bind "$KW/$d" "$GA/$d" && $BB mount --make-private "$GA/$d" || ok=0
         done
-        $BB mount --bind "$KG" "$ROOTFS/data/oneos_ksu/ksud.real" &&
-            $BB mount -o remount,bind,ro "$KG" "$ROOTFS/data/oneos_ksu/ksud.real" || ok=0
+        if [ ! -x "$GA/ksud" ] || [ ! -s "$GA/ksud" ]; then
+            cp -f "$KW/ksud" "$GA/ksud" && chmod 755 "$GA/ksud" || ok=0
+        fi
+        cp -f "$KG" "$ROOTFS/data/oneos_ksu/ksud.guest" && chmod 755 "$ROOTFS/data/oneos_ksu/ksud.guest" || ok=0
+        cp -f "$KG" "$KW/ksud.guest" && chmod 755 "$KW/ksud.guest" || ok=0
+        if [ -f "$STAGE/data/oneos_root/enabled" ] && [ -d "$STAGE/data/oneos_root/adb" ]; then
+            cp -f "$KW/ksud" "$STAGE/data/oneos_root/adb/ksud" && chmod 755 "$STAGE/data/oneos_root/adb/ksud" || ok=0
+        fi
     else
         ok=0
     fi
@@ -5623,7 +5665,7 @@ KSUDWRAP
         for m in $(awk '$2 ~ "^/data/adb" { print $2 }' /proc/1/mounts | sort -r); do
             grep -qx "$m" "$STAGE/tmp/adb_mounts.before" || { $BB umount -l "$m" && echo "!!! KernelSU in the guest: $m had reached One UI's namespace; unmounted"; }
         done
-        $BB umount -l "$ROOTFS/data/oneos_ksu/ksud.real" 2>/dev/null
+        rm -f "$ROOTFS/data/oneos_ksu/ksud.guest" "$ROOTFS/data/oneos_ksu/ksud" 2>/dev/null
         $BB umount -l "$GA" 2>/dev/null
         echo "KernelSU in the guest: view not set up; the guest's /data/adb stays One UI's, read-only (its KernelSU app is not installed this session)"
         rm -f "$KW/manager"
@@ -5722,9 +5764,17 @@ fi
 # only touches dirs whose *top-level* owner is wrong, so GMS was skipped even
 # though its files were wrong. Do this on both storages, cheaply.
 code_files=0
+# KernelSU manager rebuilds cache/main.jar on each Superuser tab open; making it
+# read-only (EACCES) hangs Apps and Superuser until the file is removed.
+ksu_skip='me.weishu.kernelsu com.rifsxd.ksunext com.sukisu.ultra app.kitsusu.manager'
 for root in /data/user/0 /data/user_de/0; do
     [ -d "$root" ] || continue
     for f in $(find "$root" -type f \( -name '*.apk' -o -name '*.jar' -o -name '*.dex' \) -perm -0200 2>/dev/null); do
+        skip=0
+        for kp in $ksu_skip; do
+            case "$f" in */"$kp"/cache/main.jar) skip=1 ;; esac
+        done
+        [ "$skip" = 1 ] && continue
         chmod a-w "$f" 2>/dev/null && code_files=$((code_files + 1))
     done
 done

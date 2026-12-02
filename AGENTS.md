@@ -111,11 +111,26 @@ Wire new patchers in `scripts/make-overlays.sh` / `patch-framework-camera.sh` so
 
 See **run** skill for `--series`, `--pack-sets`, and `SERIAL`. User should **Prepare** after script or overlay changes.
 
+### Building the APK (any series)
+
+From `app-android/`, with **JDK 21**:
+
+```bash
+export JAVA_HOME=/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home
+./gradlew assembleFullDebug [-Poneos.series=<series>] [-Poneos.packSets=true]
+```
+
+- `<series>` is a name from `app-android/packages/series.txt` (e.g. `s25`, `pixel9-sultra`). Omit to use the default series.
+- `-Poneos.packSets=true` embeds every local `out/overlays_*` blob into the APK (offline test build). Default `false` downloads missing blobs by hash from `sizes.txt` / `remote.txt` (network).
+- `packages/channel-embed.txt` pins specific overlay files into `assets/oneos/files/<sha256>` without network — use this for large blobs you already have locally instead of `-Poneos.packSets=true`.
+
+`oneosFiles` must pass: every file in `<set>.sha256` must either exist under `out/overlays_*` with a matching sha256, be listed in `channel-embed.txt`, or have a Drive id in `remote.txt`.
+
 - **`guest_manager.apk`** must exist (`scripts/build-guest-manager.sh --debug`).
 - After install, the user should tap **Prepare** on the device so stage scripts and embed hashes refresh.
 - New `.sh` in `switcher/assets/` must appear in `RootScript.kt`, `oneos_root.sh`, and `app/build.gradle.kts` `sessionScripts` / embed list or the build fails `oneosFiles`.
 
-Series picker: `app-android/packages/series.txt`. Package set name (e.g. **pixel9-sultra**) is chosen at runtime from host+image manifest — see `oneos_root.sh` mappings and `build.gradle.kts` `packSets` table.
+Series picker: `app-android/packages/series.txt`. Package set name is chosen at runtime from host+image manifest — see `oneos_root.sh` mappings and `build.gradle.kts` `packSets` table.
 
 ## Device operations (short)
 

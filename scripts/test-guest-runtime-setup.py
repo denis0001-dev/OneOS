@@ -24,16 +24,11 @@ class SetupTest(unittest.TestCase):
    (stage/'data/oneos_root/enabled').touch()
    subprocess.run(['sh','-ec',helper+'\nguest_root_mountpoint "'+str(up)+'"'],env=env,check=True)
    self.assertTrue((up/'xbin').is_dir());self.assertFalse((stage/'rootfs/system/xbin').exists())
- def test_bind_remount_has_explicit_source_and_target(self):
+ def test_baseline_does_not_bind_allowlist(self):
   script=(ROOT/'switcher/assets/guest_runtime.sh').read_text()
-  snippet=script.split('    if [ -f /data/adb/ksu/.allowlist ]',1)[1].split('\n    fi',1)[0]
-  # Run only the real remount/cleanup branch, substituting a fixture target.
-  snippet=snippet[snippet.index('        if ! "$busy" mount -o remount,bind,ro'):]
-  with tempfile.TemporaryDirectory() as d:
-   base=Path(d);(base/'allowlist.saved').write_text('preserved grants')
-   busy=base/'busybox';busy.write_text('#!/bin/sh\n[ "$#" = 5 ] && [ "$1" = mount ] && [ "$2" = -o ] && [ "$3" = remount,bind,ro ]\n');busy.chmod(0o755)
-   subprocess.run(['sh','-ec',snippet.replace('/data/adb/ksu/.allowlist',str(base/'target'))],env={**os.environ,'B':d,'busy':str(busy)},check=True)
-   self.assertTrue((base/'allowlist.protected').exists())
+  base=script.split('baseline)',1)[1].split('\nesac',1)[0]
+  self.assertNotIn('allowlist.saved',base)
+  self.assertIn('detach_stale_allowlist_bind',script)
 class PrivateBindTest(unittest.TestCase):
  def check_bind(self,kind):
   script=(ROOT/'switcher/assets/guest_runtime.sh').read_text()

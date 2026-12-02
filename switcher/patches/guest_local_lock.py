@@ -46,11 +46,11 @@ Nine changes, all or none:
    guest lock the guest's device becomes "locked" for the first time, and that report would
    make the phone's keystore daemon drop user 0's unlocked-device-required keys, which only a
    real unlock of the phone gives back. The "unlocked" report is what a guest sends today.
-9. biometrics/PreAuthInfo: "a device credential is available" is false. A credential prompt of
-   an app (BiometricPrompt with DEVICE_CREDENTIAL) ends in SystemUI asking the gatekeeper for a
-   token, which the guest lock cannot give (ColorOS SystemUI throws on the missing token). So
-   such prompts answer what they answer today, without a lock: no credential enrolled. A
-   constant on the register, because classes.dex has no room for a new method reference.
+9. biometrics/PreAuthInfo: "a device credential is available" follows OneOSGuestLock.
+   deviceCredentialAvailable(userId): true when the guest's own lock is set (PIN, pattern or
+   password), so BiometricPrompt can ask for that credential through LockSettingsService
+   doVerifyCredential; false with no guest lock, as before, so SystemUI never asks the
+   gatekeeper for a token the guest lock cannot give.
 
 Apps therefore see a secure, lockable device (KeyguardManager), but nothing that needs the
 keystore's idea of the user's credential: keys bound to user authentication cannot be made, as
@@ -811,24 +811,59 @@ def patch_tms(lines, rel):
     return lines
 
 
+def _pre_user_register(invoke_line):
+    m = re.search(r"\{([^}]+)\}", invoke_line)
+    if not m:
+        raise Skip("PreAuthInfo: isDeviceSecure invoke has no register list")
+    parts = [p.strip() for p in m.group(1).split(",")]
+    if len(parts) < 2:
+        raise Skip("PreAuthInfo: isDeviceSecure register list is too short")
+    return parts[1]
+
+
+def _strip_old_pre_override(lines, result_reg, start):
+    """Remove the old const/16 override after move-result, if present."""
+    k = start
+    while k < len(lines) and (lines[k].strip() == "" or lines[k].strip().startswith(".line")
+                              or lines[k].strip().startswith("#")):
+        if lines[k].strip().startswith("#") and "deviceCredentialAvailable" in lines[k]:
+            break
+        k += 1
+    if k >= len(lines) or not re.fullmatch(rf"\s*const/16 {re.escape(result_reg)}, 0x0", lines[k]):
+        if "deviceCredentialAvailable(I)Z" in "\n".join(lines[start : start + 12]):
+            return lines, start
+        return lines, start
+    head = start
+    while head < k and not (lines[head].strip().startswith("#") and "guest" in lines[head]):
+        head += 1
+    del lines[head : k + 1]
+    return lines, head
+
+
 def patch_pre(lines, rel):
     call = re.compile(r"\s*invoke-interface(?:/range)? \{[^}]*\}, "
                       r"Landroid/app/trust/ITrustManager;->isDeviceSecure\(II\)Z")
     sites = [i for i, l in enumerate(lines) if call.fullmatch(l)]
     if len(sites) != 1:
         raise Skip(f"{rel}: {len(sites)} calls of ITrustManager.isDeviceSecure")
+    user_reg = _pre_user_register(lines[sites[0]])
     j = sites[0] + 1
     while lines[j].strip() == "" or lines[j].strip().startswith(".line"):
         j += 1
     m = re.fullmatch(r"\s*move-result (v\d+)", lines[j])
     if not m:
         raise Skip(f"{rel}: the result of isDeviceSecure is not kept in a register")
-    lines[j + 1:j + 1] = [
+    result_reg = m.group(1)
+    if "deviceCredentialAvailable(I)Z" in "\n".join(lines):
+        return lines
+    lines, insert_at = _strip_old_pre_override(lines, result_reg, j + 1)
+    lines[insert_at:insert_at] = [
         "",
-        "    # OneOS: a credential prompt of an app would ask the gatekeeper for a token, which the",
-        "    # guest's own screen lock cannot give (patches/guest_local_lock.py): no device",
-        "    # credential is available, as in a guest without a lock. A constant: no new reference.",
-        f"    const/16 {m.group(1)}, 0x0",
+        "    # OneOS: BiometricPrompt may offer device credential only when the guest lock is",
+        "    # set; verify goes through LockSettingsService, not the gatekeeper. Without a guest",
+        "    # lock, credential availability stays false (SystemUI gatekeeper token).",
+        f"    invoke-static {{{user_reg}}}, {HELPER}->deviceCredentialAvailable(I)Z",
+        f"    move-result {result_reg}",
     ]
     return lines
 
@@ -866,26 +901,45 @@ def main(root, helper):
         have_core = MARK in text[LSS_REL] and KEYSTORE_TEXT in text[TMS_REL]
         if have_core:
             lss = text[LSS_REL].split("\n")
+            pre = text[PRE_REL].split("\n")
             upgraded = []
             if "oneos_gl_gbool_done" not in text[LSS_REL]:
-                lss = patch_lss_pin_metrics(lss, LSS_REL)
-                upgraded.append("PIN length, PasswordMetrics and auto_pin_confirm")
+                try:
+                    lss = patch_lss_pin_metrics(lss, LSS_REL)
+                    upgraded.append("PIN length, PasswordMetrics and auto_pin_confirm")
+                except Skip as why:
+                    # Partial pin/metrics hooks (e.g. getUserPasswordMetrics already calls OneOSGuestLock).
+                    print(f"guest_local_lock: PIN metrics upgrade skipped: {why}", file=sys.stderr)
             if "oneos_gl_gk_native" not in text[LSS_REL]:
                 try:
                     lss = patch_lss_gk_hat(lss, LSS_REL)
                     upgraded.append("verifyGatekeeperPasswordHandle")
                 except Skip as why:
                     print(f"guest_local_lock: no GK hook: {why}", file=sys.stderr)
+            if "deviceCredentialAvailable(I)Z" not in text[PRE_REL]:
+                pre = patch_pre(pre, PRE_REL)
+                upgraded.append("PreAuthInfo deviceCredentialAvailable")
             os.makedirs(os.path.dirname(helper_out), exist_ok=True)
+            helper_changed = (
+                not os.path.isfile(helper_out)
+                or open(helper, "rb").read() != open(helper_out, "rb").read()
+            )
             shutil.copy(helper, helper_out)
             if upgraded:
                 with open(paths[LSS_REL], "w") as f:
                     f.write("\n".join(lss))
+                if "PreAuthInfo" in " ".join(upgraded):
+                    with open(paths[PRE_REL], "w") as f:
+                        f.write("\n".join(pre))
                 print("guest_local_lock: upgraded " + "; ".join(upgraded), file=sys.stderr)
+            elif helper_changed:
+                print("guest_local_lock: OneOSGuestLock.smali refreshed", file=sys.stderr)
             else:
                 print("guest_local_lock: this services.jar already has the guest screen lock",
                       file=sys.stderr)
-            print(dirs[LSS_REL])
+                return
+            for d in sorted({dirs[LSS_REL], dirs[PRE_REL]} if "PreAuthInfo" in " ".join(upgraded) else {dirs[LSS_REL]}):
+                print(d)
             return
         if MARK in text[LSS_REL] or KEYSTORE_TEXT in text[TMS_REL] or any(helper_paths()):
             fail("parts of the guest screen lock are already in this tree")

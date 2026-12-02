@@ -35,6 +35,17 @@ if [ -f "$B/allowlist.protected" ] && ! $BB mount 2>/dev/null | grep -q allowlis
     echo "reset-state: cleared stale allowlist.protected"
 fi
 
+if [ -x "$STAGE/guest_runtime.sh" ] && [ -f "$STAGE/data/oneos_root/enabled" ]; then
+    STAGE="$STAGE" $BB nsenter -t 1 -m -- /system/bin/sh "$STAGE/guest_runtime.sh" restore-host-grants \
+        && echo "reset-state: host KernelSU grants restored" \
+        || echo "reset-state: restore-host-grants skipped or failed"
+    if [ -x "$STAGE/host_ksu_grants.sh" ]; then
+        STAGE="$STAGE" $BB nsenter -t 1 -m -- /system/bin/sh "$STAGE/host_ksu_grants.sh" \
+            && echo "reset-state: host_ksu_grants ok" \
+            || echo "reset-state: host_ksu_grants failed"
+    fi
+fi
+
 if [ ! -f "$STAGE/persist_session.active" ]; then
     echo "reset-state: no persist_session.active"
 else

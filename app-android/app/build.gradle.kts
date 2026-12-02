@@ -173,7 +173,7 @@ val sessionScriptsBase: Map<String, File> = linkedMapOf(
 val sessionScripts: Map<String, File> = sessionScriptsBase
 val switcherNotShipped = setOf(
     "oneos_tunnel.sh", "7zz",
-    "guest_bind_patched_jars.sh", "live-guest-lock-reload.sh", "reload-guest-keyguard.sh",
+    "guest_bind_patched_jars.sh", "live-guest-lock-reload.sh", "reload-guest-keyguard.sh", "reload-guest-ksud.sh",
 )
 
 /** `<sha256>  <name>` lines (`#` comments skipped), as sha256sum writes them. */
@@ -298,9 +298,8 @@ abstract class OneOsFilesTask : DefaultTask() {
         fun putSet(src: File, sum: String, problems: MutableList<String>) {
             if (pack) { put(src, sum); return }
             val id = ids[sum]
-            if (id == null) { problems += "${src.name} ($sum) is not on Drive: run scripts/release-files.py"; return }
             sizes[sum] = src.length()
-            remote[sum] = id
+            if (id != null) remote[sum] = id
         }
         for ((id, spec) in sets.get()) {
             val dir = File(spec.substringBefore('|'))

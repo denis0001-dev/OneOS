@@ -25,7 +25,7 @@ Unstick One UI when a guest session died mid-switch but markers and guest-root b
 | "Part of the last session is still running" | `persist_session.active` same `boot_id`, and/or stage mounts/loops |
 | "a session of this stage is still running" | Same-boot `persist_session.active` |
 | "mounted in the stage" | Init mount under `/data/local/tmp/oneos` |
-| Guest-root leftover | Bind mount on `/data/adb/ksu/.allowlist` from `tmp/guest_runtime_baseline/` |
+| Guest-root leftover | Stale bind on `/data/adb/ksu/.allowlist` from older builds (reset-state umounts + `restore-host-grants`) |
 
 Official **Last session → Restore** calls `oneos_root.sh recover`, which **refuses same boot** (`guest_props.sh recover` exit 3). For a dead session on One UI **without reboot**, use **manual restore** below (same as a successful return).
 

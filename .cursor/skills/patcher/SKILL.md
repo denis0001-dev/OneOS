@@ -76,7 +76,7 @@ After bytes change, update pins:
 
 **Samsung guest audio usage 1005** (2026-11): `guest_audio_vendor_usage.py` → `framework_patched.jar`; `guest_audio_samsung_strategies.py` → `services_patched.jar`. Register in `make-overlays.sh` / `patch-framework-camera.sh` for the next full rebuild.
 
-**Host fingerprint on Pixel guest** (pixel9-sultra): chain on `services_patched.jar` — `guest_no_biometric_remove.py`, `guest_force_aidl_fingerprint.py` (Pixel uses `public final getProviders` + `move-result p1`), `guest_udfps_location.py`, `guest_seh_touch.py`, `guest_fp_touchwatch.py`. Guards need `# biometric-remove guard` so `guest_prepare.sh` mirrors One UI enrollments. Requires `ONEOS_GUEST_BIOMETRICS=1` (default).
+**Host fingerprint on Pixel guest** (pixel9-sultra): chain on `services_patched.jar` — `guest_no_biometric_remove.py`, `guest_force_aidl_fingerprint.py` (Pixel uses `public final getProviders` + `move-result p1`), `guest_udfps_location.py`, `guest_udfps_optical_ui.py` (Samsung **ultrasonic** host → optical SystemUI glyph), `guest_seh_touch.py`, `guest_fp_touchwatch.py`. Guards need `# biometric-remove guard` so `guest_prepare.sh` mirrors One UI enrollments. Requires `ONEOS_GUEST_BIOMETRICS=1` (default).
 
 **Do not** reintroduce `host_framework_audio_patched.jar`, Gradle embedding of host `framework.jar`, or bind-mount of host framework in switch/return scripts — deprecated.
 

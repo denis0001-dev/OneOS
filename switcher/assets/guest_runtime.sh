@@ -13,8 +13,8 @@ verify_private_adb_bind() {
     done
 }
 # Re-apply KernelSU profiles for the uids recorded at switch. The kernel often
-# drops its live grant table during a guest session even while allowlist.saved
-# stays read-only; restore and re-audit instead of forcing a reboot return.
+# drops its live grant table during a guest session; restore via --host-grant
+# without touching /data/adb/ksu/.allowlist (guest /data/adb is read-only).
 restore_host_root_from_baseline() {
     B=$1
     bu=$2
@@ -73,19 +73,20 @@ sync_host_root_from_baseline() {
         n=$((n + 1))
     done
 }
-release_allowlist_protection() {
+# Older builds bound allowlist.saved read-only over the real file. Drop only the
+# bind; never copy onto the host's .allowlist (guest_prepare keeps host adb ro).
+detach_stale_allowlist_bind() {
     B=$1
     bu=$2
-    [ -f "$B/allowlist.protected" ] || return 0
-    if [ -f "$B/allowlist" ] && [ -f "$B/allowlist.saved" ]; then
-        sha256sum -c "$B/allowlist" >/dev/null 2>&1 || return 1
+    mounted=0
+    if awk -v s="$B/allowlist.saved" 'index($5, s) { exit 0 } END { exit 1 }' /proc/self/mountinfo 2>/dev/null; then
+        mounted=1
+    elif "$bu" mount 2>/dev/null | grep -qF "$B/allowlist.saved"; then
+        mounted=1
     fi
+    [ "$mounted" = 1 ] || { rm -f "$B/allowlist.protected" 2>/dev/null; return 0; }
     "$bu" umount /data/adb/ksu/.allowlist 2>/dev/null || umount /data/adb/ksu/.allowlist || return 1
-    if [ -f "$B/allowlist.saved" ]; then
-        cp -f "$B/allowlist.saved" /data/adb/ksu/.allowlist
-        chmod 600 /data/adb/ksu/.allowlist 2>/dev/null || true
-    fi
-    rm -f "$B/allowlist.protected"
+    rm -f "$B/allowlist.protected" "$B/allowlist" "$B/allowlist.saved" 2>/dev/null || true
 }
 
 case "${1:-}" in
@@ -228,32 +229,10 @@ baseline)
     fi
     sort "$B/root.unsorted" > "$B/root"
     capture_grant_packages "$B" "$busy"
-    # Keep the host's persisted list intact even if an older kernel prunes its
-    # live table after seeing a guest package event. Keep this read-only bind
-    # until reboot on an audit failure; remove it only after a matching audit.
-    if [ -f /data/adb/ksu/.allowlist ] && [ ! -L /data/adb/ksu/.allowlist ]; then
-        bound=0
-        if awk -v s="$B/allowlist.saved" 'index($5, s) { exit 0 } END { exit 1 }' /proc/self/mountinfo 2>/dev/null; then
-            bound=1
-        fi
-        if [ "$bound" = 0 ]; then
-            if ! cp /data/adb/ksu/.allowlist "$B/allowlist.saved"; then
-                echo 'Guest runtime: could not snapshot .allowlist for baseline' >&2
-                exit 1
-            fi
-            "$busy" mount --bind "$B/allowlist.saved" /data/adb/ksu/.allowlist
-            # BusyBox requires both operands for a file bind remount; the host
-            # namespace's /proc/mounts need not list the bind we just created.
-            if ! "$busy" mount -o remount,bind,ro "$B/allowlist.saved" /data/adb/ksu/.allowlist; then
-                "$busy" umount /data/adb/ksu/.allowlist
-                exit 1
-            fi
-        elif [ ! -f "$B/allowlist.saved" ]; then
-            echo 'Guest runtime: .allowlist is bound but allowlist.saved is missing' >&2
-            exit 1
-        fi
-        : > "$B/allowlist.protected"
-    fi
+    detach_stale_allowlist_bind "$B" "$busy" || {
+        echo 'Guest runtime: stale KernelSU allowlist bind still mounted' >&2
+        exit 1
+    }
     : > "$B/host-frameworks"
     for proc in /proc/[0-9]*; do
         name=$({ tr '\000' ' ' < "$proc/cmdline"; } 2>/dev/null || true)
@@ -267,7 +246,6 @@ baseline)
     done
     sha256sum /sys/fs/selinux/policy > "$B/selinux" || exit 0
     awk '{print $1, $2, $6}' /proc/modules | sort > "$B/kernel-modules"
-    if [ -f /data/adb/ksu/.allowlist ]; then sha256sum /data/adb/ksu/.allowlist > "$B/allowlist"; fi
     cat /proc/sys/kernel/random/boot_id > "$B/boot"
     : > "$B/ready"
     ;;
@@ -281,7 +259,6 @@ verify-return)
         [ ! -x "$x" ] || { busy=$x; break; }
     done
     [ -n "$busy" ] || exit 1
-    [ ! -f "$B/allowlist" ] || sha256sum -c "$B/allowlist" || { echo 'Guest runtime: persisted allowlist changed'; exit 1; }
     sha256sum -c "$B/selinux" || { echo 'Guest runtime: shared SELinux policy changed'; exit 1; }
     awk '{print $1, $2, $6}' /proc/modules | sort > "$B/return.kernel-modules"
     cmp -s "$B/kernel-modules" "$B/return.kernel-modules" || { echo 'Guest runtime: loaded kernel modules changed'; exit 1; }
@@ -291,20 +268,15 @@ verify-return)
     fi
     sort "$B/return.unsorted" > "$B/return.root"
     if ! cmp -s "$B/root" "$B/return.root"; then
-        if [ -f "$B/allowlist.protected" ] && [ -f "$B/allowlist" ]; then
-            echo 'Guest runtime: live grant table drifted; restoring from switch baseline' >&2
-            sync_host_root_from_baseline "$B" "$busy"
-            if ! "$busy" timeout 90 "$S/guest_root" --host-audit > "$B/return.unsorted" 2>"$B/return.audit.err"; then
-                echo 'Guest runtime: return root audit failed after restore' >&2
-                exit 1
-            fi
-            sort "$B/return.unsorted" > "$B/return.root"
-            if ! cmp -s "$B/root" "$B/return.root"; then
-                echo 'Guest runtime: live table still differs; persisted allowlist unchanged (in-place ok)' >&2
-            fi
-        else
-            echo 'Guest runtime: host root grants or manager changed' >&2
+        echo 'Guest runtime: live grant table drifted; restoring from switch baseline' >&2
+        sync_host_root_from_baseline "$B" "$busy"
+        if ! "$busy" timeout 90 "$S/guest_root" --host-audit > "$B/return.unsorted" 2>"$B/return.audit.err"; then
+            echo 'Guest runtime: return root audit failed after restore' >&2
             exit 1
+        fi
+        sort "$B/return.unsorted" > "$B/return.root"
+        if ! cmp -s "$B/root" "$B/return.root"; then
+            echo 'Guest runtime: live table still differs after restore (in-place ok if grants work)' >&2
         fi
     fi
     sync_host_root_from_baseline "$B" "$busy"
@@ -315,7 +287,7 @@ verify-return)
             kill -CONT "$pid" || exit 1
         done < "$B/host-frameworks"
     fi
-    release_allowlist_protection "$B" "$busy" || { echo 'Guest runtime: could not release protected allowlist'; exit 1; }
+    detach_stale_allowlist_bind "$B" "$busy" || { echo 'Guest runtime: could not detach stale allowlist bind'; exit 1; }
     sync_host_root_from_baseline "$B" "$busy"
     echo 'Guest runtime: live host grants, manager, SELinux policy and kernel modules match baseline'
     ;;
@@ -329,9 +301,8 @@ restore-host-grants)
       [ ! -x "$x" ] || { busy=$x; break; }
   done
   [ -n "$busy" ] || exit 1
-  [ ! -f "$B/allowlist" ] || sha256sum -c "$B/allowlist" || exit 1
+  detach_stale_allowlist_bind "$B" "$busy" || exit 1
   sync_host_root_from_baseline "$B" "$busy"
-  release_allowlist_protection "$B" "$busy" || exit 1
   sync_host_root_from_baseline "$B" "$busy"
   echo 'Guest runtime: host KernelSU grants restored for One UI'
   ;;

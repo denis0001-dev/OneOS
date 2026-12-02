@@ -23,7 +23,7 @@ tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT HUP INT TERM
 mkdir "$tmp/cls" "$tmp/dex"
 "$javac" --release 17 -Xlint:all -Werror -classpath "$jar" -d "$tmp/cls" "$src"
-[ "$(find "$tmp/cls" -name '*.class' | wc -l)" = 1 ] || { echo "$src must stay one class (no inner classes or lambdas)" >&2; exit 1; }
+[ "$(find "$tmp/cls" -name '*.class' | wc -l | tr -d '[:space:]')" = 1 ] || { echo "$src must stay one class (no inner classes or lambdas)" >&2; exit 1; }
 "$d8" --release --min-api 31 --lib "$jar" --output "$tmp/dex" "$tmp/cls/com/android/server/biometrics/sensors/fingerprint/aidl/$name.class"
 (cd "$tmp/dex" && python3 -c 'import zipfile; z = zipfile.ZipFile("../helper.jar", "w", zipfile.ZIP_STORED); z.write("classes.dex"); z.close()')
 java -jar "$apktool" d -q -f -r -o "$tmp/src" "$tmp/helper.jar"

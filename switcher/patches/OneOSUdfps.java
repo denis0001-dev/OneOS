@@ -1,5 +1,7 @@
 package com.android.server.biometrics.sensors.fingerprint.aidl;
 
+import android.hardware.fingerprint.FingerprintSensorPropertiesInternal;
+
 import java.io.BufferedReader;
 import java.io.File;
 import java.io.FileReader;
@@ -16,7 +18,51 @@ import java.util.List;
  * Reflection: SensorLocationInternal is not in the public SDK this compiles against.
  */
 public final class OneOSUdfps {
+    /** AIDL SensorType.UDFPS_OPTICAL — Pixel SystemUI draws the round UDFPS glyph, not the ultrasonic shape. */
+    private static final int TYPE_UDFPS_OPTICAL = 3;
+
     private OneOSUdfps() {}
+
+    /**
+     * When the host is Samsung ultrasonic UDFPS (Galaxy S25 family) but the guest image expects optical UDFPS
+     * (komodo), SystemUI must not read SENSOR_TYPE_UDFPS_ULTRASONIC from the HAL or the lock-screen icon glitches.
+     * guest_prepare.sh writes /data/system/oneos_fp_ultrasonic beside oneos_udfps on such hosts.
+     *
+     * @return TYPE_UDFPS_OPTICAL, or -1 to keep the HAL value
+     */
+    public static int sensorTypeForUi() {
+        try {
+            if (!new File("/data/system/oneos_fp_ultrasonic").isFile()) return -1;
+            return TYPE_UDFPS_OPTICAL;
+        } catch (Throwable t) {
+            return -1;
+        }
+    }
+
+    /**
+     * Cached {@code mSensorProperties} is built once when the HAL connects (often before all markers are visible).
+     * SystemUI keeps reading that object via {@code getSensorProperties()}; patch the type on every read.
+     */
+    public static void applySensorPropertiesForUi(FingerprintSensorPropertiesInternal props) {
+        if (props == null) return;
+        List<Object> loc = props();
+        if (loc != null) {
+            try {
+                java.lang.reflect.Field f = FingerprintSensorPropertiesInternal.class.getField("sensorLocations");
+                f.setAccessible(true);
+                f.set(props, loc);
+            } catch (Throwable ignored) {
+            }
+        }
+        int t = sensorTypeForUi();
+        if (t < 0) return;
+        try {
+            java.lang.reflect.Field f = FingerprintSensorPropertiesInternal.class.getField("sensorType");
+            f.setAccessible(true);
+            f.setInt(props, t);
+        } catch (Throwable ignored) {
+        }
+    }
 
     public static List<Object> props() {
         try {

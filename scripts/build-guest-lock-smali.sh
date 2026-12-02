@@ -17,6 +17,12 @@ jar=$(find "$sdk/platforms" -name android.jar | sort -V | tail -1)
 # Unix SDKs ship `d8`, Windows SDKs ship `d8.bat`; Git Bash can run either.
 d8=$(find "$sdk/build-tools" \( -name d8 -o -name d8.bat \) | sort -V | tail -1)
 apktool=${APKTOOL:-$(ls mysticgsi/tools/apktool/*.jar 2>/dev/null | head -1)}
+case "$apktool" in *.jar) ;; *)
+    echo "APKTOOL must be an apktool .jar (got: ${apktool:-<empty>})" >&2
+    echo "Example: APKTOOL=/opt/homebrew/Cellar/apktool/*/libexec/apktool_*.jar $0" >&2
+    exit 1
+    ;;
+esac
 [ -n "$jar" ] && [ -n "$d8" ] && [ -n "$apktool" ]
 src=switcher/patches/OneOSGuestLock.java
 out=switcher/patches/OneOSGuestLock.smali
@@ -24,7 +30,8 @@ tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT HUP INT TERM
 mkdir "$tmp/cls" "$tmp/dex"
 "$javac" --release 17 -Xlint:all -Werror -d "$tmp/cls" "$src"
-[ "$(find "$tmp/cls" -name '*.class' | wc -l)" = 1 ] || { echo "$src must stay one class (no inner classes or lambdas)" >&2; exit 1; }
+n_classes=$(find "$tmp/cls" -name '*.class' | wc -l | tr -d '[:space:]')
+[ "$n_classes" = 1 ] || { echo "$src must stay one class (no inner classes or lambdas)" >&2; exit 1; }
 "$d8" --release --min-api 31 --lib "$jar" --output "$tmp/dex" "$tmp/cls/com/android/server/locksettings/OneOSGuestLock.class"
 (cd "$tmp/dex" && "$jar_tool" --create --file ../helper.jar -0 classes.dex)
 "$java" -jar "$apktool" d -q -f -r -o "$tmp/src" "$tmp/helper.jar"
@@ -33,7 +40,11 @@ got="$tmp/src/smali/com/android/server/locksettings/OneOSGuestLock.smali"
 if grep -q -E 'invoke-custom|invoke-polymorphic|const-method-handle' "$got"; then
     echo "$src compiles to instructions the patched jars do not use" >&2; exit 1
 fi
-sum=$(sha256sum "$src" | cut -d' ' -f1)
+if command -v sha256sum >/dev/null 2>&1; then
+    sum=$(sha256sum "$src" | cut -d' ' -f1)
+else
+    sum=$(shasum -a 256 "$src" | cut -d' ' -f1)
+fi
 {
     sed -n '1,/^\.source /p' "$got"
     echo

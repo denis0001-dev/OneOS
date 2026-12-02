@@ -769,8 +769,11 @@ case "$HUD:$MDW:$MPW:$H0W" in
     *) if [ "$H0W" != "$MPW" ] && [ "$H0W" != "$MDW" ] && [ "$H0W" != "$MW" ]; then
            echo "Host display scale: One UI's display 0 ($H0W px) is not the main panel ($MPW px), not recorded"
        elif [ "$HUD" -gt 0 ] && [ "$MDW" -gt 0 ]; then
-           echo "density=$HUD width=$MDW physical=$MPW" > "$STAGE/host_display"
-           echo "Host display scale: density $HUD at $MDW of the $MPW px main panel ($((MDW * 160 / HUD)) dp wide)"
+           MDH=$MPH
+           [ "$MPW" -gt 0 ] && [ "$MPH" -gt 0 ] && [ "$MDW" -ne "$MPW" ] &&
+               MDH=$(( (MPH * MDW + MPW / 2) / MPW ))
+           echo "density=$HUD width=$MDW height=$MDH physical=$MPW physical_h=$MPH" > "$STAGE/host_display"
+           echo "Host display scale: density $HUD at ${MDW}x${MDH} of the ${MPW}x${MPH} px main panel ($((MDW * 160 / HUD)) dp wide)"
        fi ;;
 esac
 echo "preflight: display scale done $(date +%T)"
@@ -836,15 +839,14 @@ STG=$(timeout 10 pm list staged-sessions 2>/dev/null | grep -c 'sessionId')
 # package that id (patches/guest_ksu_manager_appid.py reads these two props) and
 # the UI activator installs One UI's own copy of the app. Only a KernelSU manager
 # (its kernel checks the uid) with an id below 15000 (no guest app has one).
-# Off by default since 0.4.39 (owner): root grants for guest apps and Zygisk are
-# not done yet; ONEOS_GUEST_KSU_MANAGER=1 turns it on. Off, nothing is staged and
-# the UI activator removes a manager an earlier session installed in the guest.
+# Default on (2026-11): stage One UI's manager; off, the UI activator uninstalls
+# any manager in the guest each boot (including manual installs).
 echo "preflight: staged sessions done $(date +%T)"
 setprop oneos.ksu.mgr_pkg "" 2>/dev/null
 setprop oneos.ksu.mgr_appid "" 2>/dev/null
 KSU_DIR="$STAGE/data/oneos_ksu"
 rm -f "$KSU_DIR/manager" "$KSU_DIR/manager.apk" 2>/dev/null
-if [ -x /data/adb/ksud ] && [ "${ONEOS_GUEST_KSU_MANAGER:-0}" = 1 ]; then
+if [ -x /data/adb/ksud ] && [ "${ONEOS_GUEST_KSU_MANAGER:-1}" = 1 ]; then
     KSU_PKG="" KSU_ID=""
     for p in me.weishu.kernelsu com.rifsxd.ksunext com.sukisu.ultra app.kitsusu.manager; do
         u=$(awk -v p="$p" '$1 == p { print $2 }' /data/system/packages.list 2>/dev/null)
@@ -874,6 +876,9 @@ fi
 echo "preflight: return baseline start $(date +%T)"
 /system/bin/sh "$STAGE/return_to_oneui.sh" baseline
 echo "preflight: return baseline done $(date +%T)"
+echo "preflight: restore host KSU grants from last switch baseline"
+STAGE="$STAGE" /system/bin/sh "$STAGE/guest_runtime.sh" restore-host-grants \
+    || echo "preflight: restore-host-grants skipped (no baseline or stale boot)"
 echo "preflight: host KernelSU grants start $(date +%T)"
 /system/bin/sh "$STAGE/host_ksu_grants.sh" || echo "preflight: host KernelSU grants skipped or failed"
 echo "preflight: host KernelSU grants done $(date +%T)"
@@ -2836,7 +2841,8 @@ while true; do
                 # the one OneOS set, a forced density that differs is the user's.
                 HUD=\$(sed -n 's/^density=\([0-9]*\) .*/\1/p' $STAGE/host_display 2>/dev/null)
                 HW=\$(sed -n 's/.* width=\([0-9]*\) .*/\1/p' $STAGE/host_display 2>/dev/null)
-                HP=\$(sed -n 's/.* physical=\([0-9]*\)$/\1/p' $STAGE/host_display 2>/dev/null)
+                HH=\$(sed -n 's/.* height=\([0-9]*\) .*/\1/p' $STAGE/host_display 2>/dev/null)
+                HP=\$(sed -n 's/.* physical=\([0-9]*\) .*/\1/p' $STAGE/host_display 2>/dev/null)
                 GW=\$($BB nsenter -t \$PID -m /system/bin/sh /data/oneos_genv.sh /system/bin/wm size -d 0 2>/dev/null | sed -n 's/^Physical size: \([0-9]*\)x[0-9]*$/\1/p' | head -n 1)
                 case \"\$HUD:\$HW:\$HP:\$GW\" in
                     *[!0-9:]*|:*|*::*|*:)
@@ -2919,6 +2925,20 @@ while true; do
                             echo \"[UI Activator] density: \$D (One UI \$HUD at \$HW of \$HP px\${GWN%,}, \$((HW * 160 / HUD)) dp; was \${CUR:-unforced}) -> \$($BB nsenter -t \$PID -m /system/bin/sh /data/oneos_genv.sh /system/bin/wm density -d 0 2>&1 | tr '\n' ' ')\"
                         fi ;;
                 esac
+                if [ "${ONEOS_GUEST_FORM:-fold}" != fold ] && [ -f $STAGE/data/system/oneos_udfps_phys ] && [ -f $STAGE/host_panel_size ]; then
+                    _GD=\$($BB nsenter -t \$PID -m /system/bin/sh /data/oneos_genv.sh /system/bin/wm size -d 0 2>/dev/null | sed -n 's/^Physical size: \\([0-9]*\\)x\\([0-9]*\\)$/\\1 \\2/p' | head -n 1)
+                    _NEW=\$(read _px _py _pr < $STAGE/data/system/oneos_udfps_phys && read _ppw _pph < $STAGE/host_panel_size &&
+                        set -- \$_GD; _gw=\$1; _gh=\$2
+                        awk -v x=\"\$_px\" -v y=\"\$_py\" -v r=\"\$_pr\" -v pw=\"\$_ppw\" -v ph=\"\$_pph\" -v gw=\"\$_gw\" -v gh=\"\$_gh\" 'BEGIN {
+                            if (gw > 0 && gh > 0 && pw > 0 && ph > 0)
+                                printf \"%d %d %d\", int(x * gw / pw + 0.5), int(y * gh / ph + 0.5), int(r * (gw / pw + gh / ph) / 2 + 0.5)
+                        }')
+                    if [ -n \"\$_NEW\" ]; then
+                        echo \"\$_NEW\" > $STAGE/data/system/oneos_udfps
+                        echo \"[UI Activator] udfps glyph at \$_NEW (guest \$_gw x \$_gh px, panel \$(cat $STAGE/host_panel_size 2>/dev/null))\"
+                        $BB nsenter -t \$PID -m /system/bin/sh /data/oneos_genv.sh /system/bin/cmd fingerprint cancel 2>/dev/null || true
+                    fi
+                fi
             fi
             $BB nsenter -t \$PID -m /system/bin/sh /data/oneos_genv.sh /system/bin/input keyevent 224
             $BB nsenter -t \$PID -m /system/bin/sh /data/oneos_genv.sh /system/bin/input keyevent 82
@@ -3777,6 +3797,11 @@ while true; do
             fi
             echo '[UI Activator] Creating missing app data dirs...'
             $BB nsenter -t \$PID -m /system/bin/sh /data/oneos_genv.sh /system/bin/sh /data/local/tmp/fix_app_dirs.sh 2>/dev/null || true
+            for KP in me.weishu.kernelsu com.rifsxd.ksunext com.sukisu.ultra app.kitsusu.manager; do
+                for d in /data/user/0/\$KP/cache /data/user_de/0/\$KP/cache; do
+                    timeout 10 $BB nsenter -t \$PID -m $BB rm -f \$d/main.jar 2>/dev/null
+                done
+            done
 
             # Bring apps: install what bring-collect left for this guest and lay its One UI data over it.
             # The script is the one guest_start.sh wrote; it runs beside this pass, is safe to cut short,
