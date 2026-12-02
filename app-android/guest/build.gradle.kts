@@ -4,7 +4,7 @@ import java.util.Properties
 // its screen or its Quick Settings tile. It only writes a request file in its
 // own data folder (files/oneos_return); the session's watcher on the host
 // (switcher/assets/oneos_switch.sh) sees it and returns. guest_prepare.sh
-// installs it in every guest as a system app (/system/priv-app/OneOSGuest), from
+// installs it in every guest as a system app (/oem/app/OneOSGuest), from
 // $STAGE/OneOSGuest.apk (scripts/make-overlays.sh copies the release build).
 // SESL9 supplies the same native components on Pixel and ColorOS.
 // Package metadata and module update checks need package visibility and network access.

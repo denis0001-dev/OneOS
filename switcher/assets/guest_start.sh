@@ -2940,12 +2940,6 @@ final_reason() {
 # version ($kept=1); 1: not installed and $why says why.
 install_app() {
     kept=0
-    # The host OneOS app (com.fahadali.oneos / com.fahadali.oneos.probe) belongs
-    # on One UI, not in the guest. Refuse it by package name before any pm install.
-    case "$pkg" in
-        com.fahadali.oneos|com.fahadali.oneos.probe)
-            why="refusing host OneOS app package $pkg in the guest"; return 1 ;;
-    esac
     n=0
     for a in "$d/apk"/*.apk; do [ -f "$a" ] && [ ! -L "$a" ] && n=$((n + 1)); done
     [ $n -gt 0 ] || { why="the copy has no APK"; return 1; }
