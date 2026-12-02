@@ -1,6 +1,6 @@
 # Agent guidance (OneOS)
 
-Instructions for coding agents working in this repository. For deep workflows, read the matching skill under `.cursor/skills/<name>/SKILL.md` **before** improvising device or Gradle steps.
+Instructions for coding agents working in this repository. For deep workflows, read the matching skill under `.agents/skills/<name>/SKILL.md` **before** improvising device or Gradle steps.
 
 ## What this project is
 
@@ -21,23 +21,23 @@ OneOS hot-switches between **Samsung One UI** (host) and a **staged guest Androi
 | Incremental jar patch | `scripts/patch-built-jar.sh` | One patcher on an existing `*_patched.jar` |
 | Framework camera/audio chain | `scripts/patch-framework-camera.sh` | Called from `make-overlays.sh` |
 | Docs | `docs/` | Behaviour, return flow, patch catalog (`docs/app/patch-catalog.md`) |
-| Device skills | `.cursor/skills/*` | **Use these** for build, patch land, adb root, reset, diagnose |
+| Device skills | `.agents/skills/*` | **Use these** for build, patch land, adb root, reset, diagnose |
 
 Firmware and IPSW/GSI blobs (when porting): check `~/Documents/Прошивки` first; symlink into `out/` — do not duplicate multi-GB trees in the repo.
 
-## Cursor skills (when to use)
+## Agent skills (when to use)
 
 | Skill | Use when |
 | --- | --- |
-| [patcher](.cursor/skills/patcher/SKILL.md) | Permanent fixes: patchers, assets, hashes, APK land checklist |
-| [run](.cursor/skills/run/SKILL.md) | `/run`: build, install, launch OneOS on device (`assembleFullDebug`, packSets, pins) |
-| [device-root-adb](.cursor/skills/device-root-adb/SKILL.md) | `su 0 sh -c`, `nsenter -t 1 -m`, stage mutations |
-| [guest-diagnose](.cursor/skills/guest-diagnose/SKILL.md) | Failed guest boot, switch timeout, return audit, logcat |
-| [reset-state](.cursor/skills/reset-state/SKILL.md) | Same-boot stuck session on One UI, no full reboot |
-| [soft-reboot](.cursor/skills/soft-reboot/SKILL.md) | Guest dies ~70s, ksud soft-reboot / module install races |
-| [session-recover](.cursor/skills/session-recover/SKILL.md) | Cross-boot recover, purge, heavy stage wipe |
-| [screencap](.cursor/skills/screencap/SKILL.md) | Fresh UI screenshot via adb (never reuse stale PNGs) |
-| [pr-branch](.cursor/skills/pr-branch/SKILL.md) | `upstream` / `try-pr-*` sync and PR hygiene |
+| [patcher](.agents/skills/patcher/SKILL.md) | Permanent fixes: patchers, assets, hashes, APK land checklist |
+| [run](.agents/skills/run/SKILL.md) | `/run`: build, install, launch OneOS on device (`assembleFullDebug`, packSets, pins) |
+| [device-root-adb](.agents/skills/device-root-adb/SKILL.md) | `su 0 sh -c`, `nsenter -t 1 -m`, stage mutations |
+| [guest-diagnose](.agents/skills/guest-diagnose/SKILL.md) | Failed guest boot, switch timeout, return audit, logcat |
+| [reset-state](.agents/skills/reset-state/SKILL.md) | Same-boot stuck session on One UI, no full reboot |
+| [soft-reboot](.agents/skills/soft-reboot/SKILL.md) | Guest dies ~70s, ksud soft-reboot / module install races |
+| [session-recover](.agents/skills/session-recover/SKILL.md) | Cross-boot recover, purge, heavy stage wipe |
+| [screencap](.agents/skills/screencap/SKILL.md) | Fresh UI screenshot via adb (never reuse stale PNGs) |
+| [pr-branch](.agents/skills/pr-branch/SKILL.md) | `upstream` / `try-pr-*` sync and PR hygiene |
 
 Invoke patcher/**run** when the user says **/patcher**, **patcher mode**, or **/run** (build + install + launch).
 
@@ -106,7 +106,7 @@ Wire new patchers in `scripts/make-overlays.sh` / `patch-framework-camera.sh` so
 ## Build, install, launch (/run)
 
 ```bash
-.cursor/skills/run/scripts/run-oneos.sh
+.agents/skills/run/scripts/run-oneos.sh
 ```
 
 See **run** skill for `--series`, `--pack-sets`, and `SERIAL`. User should **Prepare** after script or overlay changes.
