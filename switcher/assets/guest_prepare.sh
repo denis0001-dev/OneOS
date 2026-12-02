@@ -3418,11 +3418,11 @@ if [ "${ONEOS_GUEST_APP:-1}" = 1 ]; then
     # One integrated OneOS app in every guest, including when guest root is off.
     rm -f "$STAGE/oem/app/OneOSGuestRoot/GuestRoot.apk"
     if [ -f "$GUEST_APP_APK" ]; then
-        mkdir -p "$STAGE/oem/app/OneOSGuest" &&
-            cp "$GUEST_APP_APK" "$STAGE/oem/app/OneOSGuest/OneOSGuest.apk" &&
-            chmod 755 "$STAGE/oem" "$STAGE/oem/app" "$STAGE/oem/app/OneOSGuest" &&
-            chmod 644 "$STAGE/oem/app/OneOSGuest/OneOSGuest.apk" &&
-            OEM_FILES="$OEM_FILES app/OneOSGuest/OneOSGuest.apk"
+        mkdir -p "$STAGE/system/priv-app/OneOSGuest" &&
+            cp "$GUEST_APP_APK" "$STAGE/system/priv-app/OneOSGuest/OneOSGuest.apk" &&
+            chmod 755 "$STAGE/system/priv-app" "$STAGE/system/priv-app/OneOSGuest" &&
+            chmod 644 "$STAGE/system/priv-app/OneOSGuest/OneOSGuest.apk" &&
+            PRIV_FILES="$PRIV_FILES priv-app/OneOSGuest/OneOSGuest.apk"
     else
         echo "No guest OneOS APK: Volume Up + Volume Down still return"
     fi
@@ -3432,6 +3432,13 @@ if [ -n "$OEM_FILES" ]; then
     $BB chcon -h -R u:object_r:system_file:s0 "$STAGE/oem" 2>/dev/null || true
     $BB mount --bind "$STAGE/oem" "$ROOTFS/oem" &&
         echo "Bound guest /oem -> $ROOTFS/oem:$OEM_FILES"
+fi
+if [ -n "$PRIV_FILES" ]; then
+    # A stage copy, not a bind of host data: safe to label like a system file.
+    $BB chcon -h -R u:object_r:system_file:s0 "$STAGE/system/priv-app" 2>/dev/null || true
+    mkdir -p "$ROOTFS/system/priv-app/OneOSGuest" 2>/dev/null || true
+    $BB mount --bind "$STAGE/system/priv-app/OneOSGuest" "$ROOTFS/system/priv-app/OneOSGuest" &&
+        echo "Bound guest /system/priv-app/OneOSGuest -> $ROOTFS/system/priv-app/OneOSGuest:$PRIV_FILES"
 fi
 # vivo: the same files bound onto the system_ext mount points made with its
 # overlay (VIVO_SE, above); one folder per package, as the scan wants.
