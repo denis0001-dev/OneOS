@@ -5636,7 +5636,7 @@ KSUDWRAP
     if [ $ok = 1 ] && $BB mount --make-private "$GA" && $BB mount -t tmpfs -o mode=0700,nosuid,nodev tmpfs "$GA" &&
        $BB mount --make-private "$GA"; then
         for e in $(ls -A /data/adb 2>/dev/null); do
-            case "$e" in modules|modules_update) continue ;; esac
+            case "$e" in modules|modules_update|.allowlist|.allowlist.saved|allowlist.protected) continue ;; esac
             if [ "$e" = ksud ]; then
                 cp -f "$KW/ksud" "$GA/ksud" && chmod 755 "$GA/ksud" &&
                     $BB mount --make-private "$GA/ksud" || ok=0
@@ -5652,6 +5652,18 @@ KSUDWRAP
         done
         for d in modules modules_update; do
             mkdir "$GA/$d" && $BB mount --bind "$KW/$d" "$GA/$d" && $BB mount --make-private "$GA/$d" || ok=0
+        done
+        # KernelSU's allowlist files must be writable in the guest so the manager
+        # can save grants and module state. One UI's copies are read-only binds;
+        # copy them as ordinary files instead (the switch baseline is saved
+        # separately in guest_runtime_baseline/root).
+        for af in .allowlist .allowlist.saved allowlist.protected; do
+            if [ -f "/data/adb/$af" ]; then
+                cp -f "/data/adb/$af" "$GA/$af" 2>/dev/null && chmod 600 "$GA/$af" || : > "$GA/$af"
+            else
+                : > "$GA/$af"
+            fi
+            chmod 600 "$GA/$af" 2>/dev/null || true
         done
         if [ ! -x "$GA/ksud" ] || [ ! -s "$GA/ksud" ]; then
             cp -f "$KW/ksud" "$GA/ksud" && chmod 755 "$GA/ksud" || ok=0

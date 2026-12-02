@@ -2402,35 +2402,18 @@ while true; do
                     echo \"[UI Activator] Screen mode: One UI's render intent \$HRI asked (color mode \${HCM:-the guest's}); panels before: \$B4, after: \$AF\" ;;
             esac
             # KernelSU's manager in the guest (0.4.39): One UI's own copy, staged by
-            # the preflight, installed once; the guest's package manager gives it One
-            # UI's app id (oneos.ksu.mgr_*), so the kernel takes it for the manager.
-            # An older install with another id (before the patch) is replaced; an
-            # install -r every session keeps it One UI's version (and its id).
-            if [ ! -f $STAGE/data/oneos_ksu/manager ]; then
-                # None staged (off by default since 0.4.39): a manager an earlier
-                # session installed here keeps One UI's app id (below 15000) and the
-                # kernel's trust; removed, with its data. One the user installed in
-                # the guest too (0.4.41, A36 0ee8cdb1 on 0.4.40): its late load
-                # (Magica) ran One UI's KernelSU boot as root in the guest, mounted
-                # One UI's modules over it (every guest app died in the same idmap
-                # lookup within a second) and rewrote One UI's KernelSU features
-                # (adb root on, module umount off) in the shared kernel and config.
-                for KP in me.weishu.kernelsu com.rifsxd.ksunext com.sukisu.ultra app.kitsusu.manager; do
-                    KC=\$(timeout 20 $BB nsenter -t \$PID -m /system/bin/sh /data/oneos_genv.sh /system/bin/pm list packages -U \$KP 2>/dev/null | sed -n \"s/^package:\$KP uid://p\" | head -n 1)
-                    case \"\$KC\" in
-                        [0-9]*)
-                            timeout 30 $BB nsenter -t \$PID -m /system/bin/sh /data/oneos_genv.sh /system/bin/pm uninstall --user 0 \$KP >/dev/null 2>&1
-                            echo \"[UI Activator] KernelSU manager: \$KP (app id \$KC) removed from the guest; its late load would run One UI's KernelSU boot and modules here (off for this session)\" ;;
-                    esac
-                done
-            fi
+            # KernelSU manager for the guest (preflight staged $STAGE/data/oneos_ksu).
+            # The UI activator installs One UI's own copy; the guest's package manager
+            # gives it One UI's app id (oneos.ksu.mgr_*), so the kernel takes it for
+            # the manager. If the guest's framework lacks guest_ksu_manager_appid.py
+            # the manager gets a guest id and the kernel won't trust it, but we keep
+            # it installed anyway so the manager UI still works for grants/modules.
             if [ -f $STAGE/data/oneos_ksu/manager ] && [ -f $STAGE/data/oneos_ksu/manager.apk ]; then
                 read KP KU < $STAGE/data/oneos_ksu/manager
                 kuid() { timeout 20 $BB nsenter -t \$PID -m /system/bin/sh /data/oneos_genv.sh /system/bin/pm list packages -U \$KP 2>/dev/null | sed -n \"s/^package:\$KP uid://p\" | head -n 1; }
                 KC=\$(kuid)
                 if [ -n \"\$KC\" ] && [ \"\$KC\" != \"\$KU\" ]; then
-                    timeout 30 $BB nsenter -t \$PID -m /system/bin/sh /data/oneos_genv.sh /system/bin/pm uninstall --user 0 \$KP >/dev/null 2>&1
-                    echo \"[UI Activator] KernelSU manager: \$KP had app id \$KC, not One UI's \$KU; reinstalling\"
+                    echo \"[UI Activator] KernelSU manager: \$KP had app id \$KC, not One UI's \$KU; reinstalling over it\"
                     KC=''
                 fi
                 # Data dirs left by an install with another id (owner 15003 in 0.4.39
@@ -2463,13 +2446,9 @@ while true; do
                     KW=\", its libksud.so NOT wrapped (\$KL)\"
                 fi
                 KN=\$(kuid)
-                echo \"[UI Activator] KernelSU manager: \$KP app id \$KN (One UI's \$KU)\${KR:+, install: \$KR}\$KW\"
-                # A system whose framework lacks guest_ksu_manager_appid.py gives it a
-                # guest id: the kernel would not take it for the manager. Not left there.
-                if [ -n \"\$KN\" ] && [ \"\$KN\" != \"\$KU\" ]; then
-                    timeout 30 $BB nsenter -t \$PID -m /system/bin/sh /data/oneos_genv.sh /system/bin/pm uninstall --user 0 \$KP >/dev/null 2>&1
-                    echo \"[UI Activator] KernelSU manager: this system's framework does not keep One UI's app id (no guest_ksu_manager_appid.py); removed again\"
-                fi
+                echo \"[UI Activator] KernelSU manager: \$KP app id \$KN (One UI's \$KU)\${KR:+, install: \$KR}$KW (kept installed even if kernel-untrusted)\"
+            else
+                echo "[UI Activator] KernelSU manager: none staged for this guest session (ONEOS_GUEST_KSU_MANAGER off or no host KSU manager); leaving any guest-installed manager in place"
             fi
             # Navigation mode belongs to ColorOS: its SystemUI sets the navbar
             # overlay and navigation_mode from secure hide_navigationbar_enable
