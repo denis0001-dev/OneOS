@@ -4,7 +4,9 @@
 # Run at switch preflight (after restore-host-grants) and after every return.
 set -eu
 S=${STAGE:-/data/local/tmp/oneos}
-[ "$(id -u)" = 0 ] || exit 0
+if [ "$(id -u)" != 0 ]; then
+    exec su 0 sh "$0" "$@"
+fi
 GR="$S/guest_root"
 [ -x "$GR" ] || { echo "host_ksu_grants: no $GR" >&2; exit 1; }
 # Restore individual package grants recorded at the last switch baseline.
