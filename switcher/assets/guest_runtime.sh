@@ -29,14 +29,14 @@ restore_host_root_from_baseline() {
             case "$uid" in ''|*[!0-9]*) return 1 ;; esac
             pkg=$("$bu" awk -v u="$uid" '$2==u {print $1; exit}' /data/system/packages.list)
             [ -n "$pkg" ] || continue
-                "$S/guest_root" --host-grant "$pkg" || return 1
+                "$S/guest_root" --host-grant "$pkg" || { echo "OneOS: KernelSU grant failed for $pkg" >&2; continue; }
             ;;
         manager\ *)
             mgr=${line#manager }
             case "$mgr" in ''|4294967295) mgr= ;; esac
             [ -n "$mgr" ] || continue
             pkg=$("$bu" awk -v u="$mgr" '$2==u {print $1; exit}' /data/system/packages.list)
-            [ -n "$pkg" ] && "$S/guest_root" --host-grant "$pkg" || return 1
+            [ -n "$pkg" ] && { "$S/guest_root" --host-grant "$pkg" || { echo "OneOS: KernelSU grant failed for $pkg" >&2; continue; }; }
             ;;
         esac
     done < "$B/root"
@@ -52,7 +52,7 @@ capture_grant_packages() {
                 pkg=$("$bu" awk -v u="$uid" '$2 == u { print $1; exit }' /data/system/packages.list 2>/dev/null)
                 [ -n "$pkg" ] || continue
                 echo "$pkg" >> "$B/grant-packages.txt"
-"$S/guest_root" --host-grant "$pkg" || return 1
+                "$S/guest_root" --host-grant "$pkg" || { echo "OneOS: KernelSU grant failed for $pkg" >&2; continue; }
                 ;;
         esac
     done < "$B/root"
@@ -61,7 +61,7 @@ restore_packages_from_baseline() {
     B=$1
     [ -f "$B/grant-packages.txt" ] || return 0
     while read -r pkg; do
-        [ -n "$pkg" ] && "$S/guest_root" --host-grant "$pkg" || return 1
+        [ -n "$pkg" ] && { "$S/guest_root" --host-grant "$pkg" || { echo "OneOS: KernelSU grant failed for $pkg" >&2; continue; }; }
     done < "$B/grant-packages.txt"
 }
 sync_host_root_from_baseline() {
