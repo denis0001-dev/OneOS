@@ -5,6 +5,9 @@ set -eu
 S=${STAGE:-/data/local/tmp/oneos}
 R=$S/rootfs
 STATE=$S/data/oneos_root
+if [ "$(id -u)" != 0 ]; then
+    exec su 0 sh "$0" "$@"
+fi
 verify_private_adb_bind() {
     for suffix in '' /modules; do
         expected=$("$B" stat -L -c %d:%i "$A$suffix") || return 1
