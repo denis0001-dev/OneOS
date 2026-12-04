@@ -29,14 +29,14 @@ restore_host_root_from_baseline() {
             case "$uid" in ''|*[!0-9]*) return 1 ;; esac
             pkg=$("$bu" awk -v u="$uid" '$2==u {print $1; exit}' /data/system/packages.list)
             [ -n "$pkg" ] || continue
-            "$S/guest_root" --host-grant "$pkg" 2>/dev/null || true
+                "$S/guest_root" --host-grant "$pkg" || return 1
             ;;
         manager\ *)
             mgr=${line#manager }
             case "$mgr" in ''|4294967295) mgr= ;; esac
             [ -n "$mgr" ] || continue
             pkg=$("$bu" awk -v u="$mgr" '$2==u {print $1; exit}' /data/system/packages.list)
-            [ -n "$pkg" ] && "$S/guest_root" --host-grant "$pkg" 2>/dev/null || true
+            [ -n "$pkg" ] && "$S/guest_root" --host-grant "$pkg" || return 1
             ;;
         esac
     done < "$B/root"
@@ -52,7 +52,7 @@ capture_grant_packages() {
                 pkg=$("$bu" awk -v u="$uid" '$2 == u { print $1; exit }' /data/system/packages.list 2>/dev/null)
                 [ -n "$pkg" ] || continue
                 echo "$pkg" >> "$B/grant-packages.txt"
-                "$S/guest_root" --host-grant "$pkg" 2>/dev/null || true
+"$S/guest_root" --host-grant "$pkg" || return 1
                 ;;
         esac
     done < "$B/root"
@@ -61,18 +61,18 @@ restore_packages_from_baseline() {
     B=$1
     [ -f "$B/grant-packages.txt" ] || return 0
     while read -r pkg; do
-        [ -n "$pkg" ] && "$S/guest_root" --host-grant "$pkg" 2>/dev/null || true
+        [ -n "$pkg" ] && "$S/guest_root" --host-grant "$pkg" || return 1
     done < "$B/grant-packages.txt"
 }
 sync_host_root_from_baseline() {
     B=$1
     bu=$2
     [ -f "$B/root" ] || return 0
-    "$S/guest_root" --host-grant-core 2>/dev/null || true
+    "$S/guest_root" --host-grant-core || return 1
     n=0
     while [ $n -lt 2 ]; do
-        restore_host_root_from_baseline "$B" "$bu" || true
-        restore_packages_from_baseline "$B" || true
+        restore_host_root_from_baseline "$B" "$bu"
+        restore_packages_from_baseline "$B"
         n=$((n + 1))
     done
 }
@@ -225,7 +225,7 @@ baseline)
         [ ! -x "$x" ] || { busy=$x; break; }
     done
     [ -n "$busy" ] || exit 1
-    "$S/guest_root" --host-grant-core 2>/dev/null || true
+    "$S/guest_root" --host-grant-core || return 1
     if ! "$busy" timeout 90 "$S/guest_root" --host-audit > "$B/root.unsorted" 2>"$B/audit.err"; then
         echo 'Guest runtime: live root-provider audit failed or timed out' >&2
         exit 1
