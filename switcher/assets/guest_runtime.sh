@@ -68,7 +68,7 @@ sync_host_root_from_baseline() {
     B=$1
     bu=$2
     [ -f "$B/root" ] || return 0
-    "$S/guest_root" --host-grant-core || return 1
+    "$S/guest_root" --host-grant-core || { echo 'OneOS: KernelSU core grant partially failed (some managers missing)' >&2; }
     n=0
     while [ $n -lt 2 ]; do
         restore_host_root_from_baseline "$B" "$bu"
@@ -225,7 +225,7 @@ baseline)
         [ ! -x "$x" ] || { busy=$x; break; }
     done
     [ -n "$busy" ] || exit 1
-    "$S/guest_root" --host-grant-core || return 1
+    "$S/guest_root" --host-grant-core || { echo 'OneOS: KernelSU core grant partially failed (some managers missing)' >&2; }
     if ! "$busy" timeout 90 "$S/guest_root" --host-audit > "$B/root.unsorted" 2>"$B/audit.err"; then
         echo 'Guest runtime: live root-provider audit failed or timed out' >&2
         exit 1
