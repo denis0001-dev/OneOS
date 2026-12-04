@@ -130,6 +130,8 @@
 
     move-result v1
 
+    shr-int/lit8 v1, v1, 0x1
+
     if-lez v2, :cond_4
 
     if-lez v3, :cond_4

@@ -74,7 +74,7 @@ public final class OneOSUdfps {
             if (line == null) return null;
             String[] p = line.trim().split(" +");
             if (p.length != 3) return null;
-            int x = Integer.parseInt(p[0]), y = Integer.parseInt(p[1]), radius = Integer.parseInt(p[2]);
+            int x = Integer.parseInt(p[0]), y = Integer.parseInt(p[1]), radius = Integer.parseInt(p[2]) / 2;
             if (x <= 0 || y <= 0 || radius <= 0 || x > 10000 || y > 10000 || radius > 1000) return null;
             Object loc = Class.forName("android.hardware.biometrics.SensorLocationInternal")
                     .getConstructor(String.class, int.class, int.class, int.class).newInstance("", x, y, radius);
