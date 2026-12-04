@@ -23,7 +23,7 @@
 # services_patched.jar + guest_local_lock.py PreAuthInfo deviceCredentialAvailable (Google/passkey + guest PIN: no SystemUI crash, 2026-11-23)
 # guest audio: framework_patched.jar + guest_audio_vendor_usage.py; services_patched.jar + guest_audio_samsung_strategies.py (Invalid usage 1005, 2026-11-22)
 # biometric-remove guard: services_patched.jar never removes a fingerprint or face template (patches/guest_no_biometric_remove.py); the fingerprint sensor through AIDL (patches/guest_force_aidl_fingerprint.py); in-display sensor place (patches/guest_udfps_location.py); optical UDFPS glyph on ultrasonic hosts (patches/guest_udfps_optical_ui.py); Samsung optical touch (patches/guest_seh_touch.py, guest_fp_touchwatch.py)
-8bcfe4f069c1dff5fe51a924b464d7a9d38cb7a61e53ddbb0b017d7eb30eef11  services_patched.jar
+7aaa8f08ff840ada956b3f4c25520ed6796bf8c7b0ca1b1c5610c559333f7fb9  services_patched.jar
 607ae15ccbe753fb25ef8e3d40f72a3ec8a2243dc3828adea78089731eca64aa  vold_patched
 8f76de6d0c7c74e6526efc7678ae81b1cf344121f39b3d27e618116ed5d41f51  service.incremental_patched.so
 f5d6b13039b44000e4118feb52fcac4335b72c055d59d55d38501959ae88ce8c  framework_patched.jar

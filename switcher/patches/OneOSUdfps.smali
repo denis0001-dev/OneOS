@@ -248,18 +248,6 @@
     :try_start_0
     new-instance v1, Ljava/io/File;
 
-    const-string v2, "/data/system/oneos_fp_ultrasonic"
-
-    invoke-direct {v1, v2}, Ljava/io/File;-><init>(Ljava/lang/String;)V
-
-    invoke-virtual {v1}, Ljava/io/File;->isFile()Z
-
-    move-result v1
-
-    if-eqz v1, :goto_0
-
-    new-instance v1, Ljava/io/File;
-
     const-string v2, "/data/system/oneos_udfps"
 
     invoke-direct {v1, v2}, Ljava/io/File;-><init>(Ljava/lang/String;)V
