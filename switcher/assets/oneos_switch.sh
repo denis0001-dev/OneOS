@@ -2448,7 +2448,7 @@ while true; do
                 KN=\$(kuid)
                 echo \"[UI Activator] KernelSU manager: \$KP app id \$KN (One UI's \$KU)\${KR:+, install: \$KR}$KW (kept installed even if kernel-untrusted)\"
             else
-                echo "[UI Activator] KernelSU manager: none staged for this guest session (ONEOS_GUEST_KSU_MANAGER off or no host KSU manager); leaving any guest-installed manager in place"
+                echo \"[UI Activator] KernelSU manager: none staged for this guest session (ONEOS_GUEST_KSU_MANAGER off or no host KSU manager); leaving any guest-installed manager in place\"
             fi
             # Navigation mode belongs to ColorOS: its SystemUI sets the navbar
             # overlay and navigation_mode from secure hide_navigationbar_enable
